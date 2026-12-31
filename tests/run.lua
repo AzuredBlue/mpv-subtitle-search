@@ -232,6 +232,34 @@ test("player: seeks to the line, and on when it lands a frame early", function()
     assert(M.command[2] > 2.25 and M.command[2] < 2.254)
 end)
 
+test("player: speed scales subtitle time before delay, in both directions", function()
+    for _, speed in ipairs({ 0.5, 2 }) do
+        local M = start({ [SKIN] = {}, ["sub-speed"] = speed, ["sub-delay"] = 0.25,
+            ["time-pos"] = 6 * speed + 0.25 })
+        M.search()
+        same(M.command[4].items[3].active, true)
+        M.props["time-pos"] = 1 * speed + 0.25
+        M.next_line()
+        same(M.command[4].items[1].active, true)
+        M.jump("6.000")
+        same(M.command[2], 6 * speed + 0.25)
+    end
+end)
+
+test("player: an old track finishing cannot open or refill a menu", function()
+    for _, props in ipairs({ {}, { [SKIN] = {} }, { [SKIN] = {}, ["sub-lines"] = { event(1, 2, "Old") } } }) do
+        local M = start(props)
+        M.slow = true
+        M.search()
+        M.command = nil
+        M.props.sid = 2
+        M.props["current-tracks/sub"] = { id = 2, external = true }
+        M.wait()
+        same(M.input, nil)
+        same(M.command, nil)
+    end
+end)
+
 test("player: reads a file once", function()
     local M = start({ [SKIN] = {} })
     M.search()

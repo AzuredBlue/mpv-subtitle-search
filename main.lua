@@ -97,18 +97,18 @@ end
 local function choose(start)
     if not menu or menu.track ~= get("sid") then return end
     menu.open = false
-    seek(math.max(0, tonumber(start) + get("sub-delay", 0)))
+    seek(math.max(0, tonumber(start) * get("sub-speed", 1) + get("sub-delay", 0)))
 end
 
 -- The list ------------------------------------------------------------------
 
 local function current_line(list)
     local time = get("time-pos", 0) - get("sub-delay", 0)
-    return lines.active(list, time + 0.01) -- a frame may come a little before its line
+    return lines.active(list, (time + 0.01) / get("sub-speed", 1)) -- a frame may come a little before its line
 end
 
 local function hint(line)
-    local seconds = math.floor(line.start)
+    local seconds = math.floor(line.start * get("sub-speed", 1))
     local time = ("%02d:%02d"):format(math.floor(seconds / 60) % 60, seconds % 60)
     if seconds >= 3600 then time = math.floor(seconds / 3600) .. ":" .. time end
     return line.kind and line.kind .. "  " .. time or time
@@ -176,6 +176,11 @@ end
 
 -- The track is read, or cannot be.
 local function show_whole(id)
+    -- A slow read may finish after the user switched or disabled subtitles.
+    if id ~= get("sid") then
+        if waiting == id then waiting = nil end
+        return
+    end
     local list = complete[id]
     if waiting == id then
         waiting = nil
@@ -205,6 +210,7 @@ local function prepare()
 end
 
 local function search()
+    waiting = nil
     if menu and menu.open and not menu.expressive then return input.terminate() end
 
     local track = get("current-tracks/sub")
