@@ -246,6 +246,15 @@ test("player: speed scales subtitle time before delay, in both directions", func
     end
 end)
 
+test("player: a speed change updates timestamps even on the same line", function()
+    local M = start({ [SKIN] = {}, ["time-pos"] = 0 })
+    M.search()
+    M.props["sub-speed"] = 2
+    M.speed_changed()
+    same(M.command[3], "update-menu")
+    same(M.command[4].items[3].hint, "00:12")
+end)
+
 test("player: an old track finishing cannot open or refill a menu", function()
     for _, props in ipairs({ {}, { [SKIN] = {} }, { [SKIN] = {}, ["sub-lines"] = { event(1, 2, "Old") } } }) do
         local M = start(props)

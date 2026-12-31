@@ -107,8 +107,8 @@ local function current_line(list)
     return lines.active(list, (time + 0.01) / get("sub-speed", 1)) -- a frame may come a little before its line
 end
 
-local function hint(line)
-    local seconds = math.floor(line.start * get("sub-speed", 1))
+local function hint(line, speed)
+    local seconds = math.floor(line.start * speed)
     local time = ("%02d:%02d"):format(math.floor(seconds / 60) % 60, seconds % 60)
     if seconds >= 3600 then time = math.floor(seconds / 3600) .. ":" .. time end
     return line.kind and line.kind .. "  " .. time or time
@@ -117,10 +117,11 @@ end
 -- `command` is open-menu or update-menu.
 local function show_in_expressive(command)
     local items = {}
+    menu.speed = get("sub-speed", 1)
     for i, line in ipairs(menu.list) do
         items[i] = {
             title = line.text,
-            hint = hint(line),
+            hint = hint(line, menu.speed),
             active = i == menu.active,
             value = { "script-message-to", mp.get_script_name(), "jump", ("%.3f"):format(line.start) },
         }
@@ -131,7 +132,8 @@ end
 -- `typed` and `cursor`: what stood in the list before, when it is opened again.
 local function show_in_mpv(typed, cursor)
     local shown, items = menu, {}
-    for i, line in ipairs(shown.list) do items[i] = hint(line) .. "  " .. line.text end
+    local speed = get("sub-speed", 1)
+    for i, line in ipairs(shown.list) do items[i] = hint(line, speed) .. "  " .. line.text end
     input.select({
         prompt = "Search subtitles",
         items = items,
@@ -171,7 +173,7 @@ end
 local function follow()
     if not menu or not menu.open or not menu.expressive or menu.track ~= get("sid") then return end
     local list = complete[menu.track] or lines.build(get("sub-lines") or {}) -- grows while mpv loads
-    if current_line(list) ~= menu.active or #list ~= #menu.list then refill(list) end
+    if current_line(list) ~= menu.active or #list ~= #menu.list or menu.speed ~= get("sub-speed", 1) then refill(list) end
 end
 
 -- The track is read, or cannot be.
@@ -245,3 +247,5 @@ mp.register_event("playback-restart", function()
     prepare()
 end)
 mp.observe_property("sub-text", "native", follow)
+mp.observe_property("sub-speed", "native", follow)
+mp.observe_property("sub-delay", "native", follow)

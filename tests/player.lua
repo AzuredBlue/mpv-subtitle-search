@@ -42,7 +42,9 @@ return function(props, file)
             M.search = run
         end,
         observe_property = function(name, _, run)
-            if name == "sub-text" then M.next_line = run else M.job = run end
+            if name == "sub-text" then M.next_line = run
+            elseif name == "sub-speed" then M.speed_changed = run
+            elseif name == "user-data/mpv-subtitle-search/job" then M.job = run end
         end,
         register_script_message = function(name, run)
             if name == "jump" then M.jump = run else M.receive = run end
