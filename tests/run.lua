@@ -3,6 +3,7 @@
 local matroska = require "matroska"
 local lines = require "lines"
 local mkv = require "tests.mkv"
+local player = require "tests.player"
 
 local count, failed = 0, 0
 local function test(name, run)
@@ -149,6 +150,196 @@ test("list: the active line is the one spoken last", function()
     same(lines.active(list, 2.5), 2)
     same(lines.active(list, 3.5), 2)
     same(lines.active(list, 7), 3)
+end)
+
+-- main.lua ------------------------------------------------------------------
+
+local SKIN = "user-data/expressive-osc/ui"
+
+local function start(props)
+    return player(props, {
+        event(1, 3, "Hello", "Default"), event(2, 4, "Shop", "Sign"),
+        event(6, 7, "Again", "Default"), event(3700, 3701, "Late", "Default"),
+    })
+end
+
+test("player: says why there is no list", function()
+    local M = start()
+    M.props["current-tracks/sub"] = nil
+    M.search()
+    has(M.message, "No subtitle track")
+    M.props["current-tracks/sub"] = { id = 1, codec = "dvd_subtitle" }
+    M.search()
+    has(M.message, "Picture")
+    M.props["current-tracks/sub"] = { id = 1, codec = "subrip", external = true }
+    M.search()
+    has(M.message, "No subtitle lines")
+    package.loaded["mp.input"].select = nil
+    M.search()
+    has(M.message, "mp.input")
+end)
+
+test("player: the menu of expressive-osc", function()
+    local M = start({ [SKIN] = {}, ["time-pos"] = 4.75, ["sub-delay"] = 0.25 })
+    M.search()
+    same(M.command[2], "expressive_osc")
+    same(M.command[3], "open-menu")
+    local items = M.command[4].items
+    same(items[1].active, true)
+    same(items[1].hint, "00:01")
+    same(items[2].hint, "Sign  00:02")
+    same(items[4].hint, "1:01:40")
+    same(items[2].value[4], "2.000")
+    has(M.log, "whole: 4 events, 4 entries in ")
+end)
+
+test("player: the open menu follows, until a line is chosen", function()
+    local M = start({ [SKIN] = {}, ["time-pos"] = 2 })
+    M.search()
+    M.command = nil
+    M.next_line()
+    same(M.command, nil)
+    M.props["time-pos"] = 6.5
+    M.next_line()
+    same(M.command[3], "update-menu")
+    same(M.command[4].items[1].active, false)
+    same(M.command[4].items[3].active, true)
+    M.jump("1.000")
+    M.command = nil
+    M.props["time-pos"] = 1
+    M.next_line()
+    same(M.command, nil)
+end)
+
+test("player: the list of mpv", function()
+    local M = start({ ["time-pos"] = 6.5 })
+    M.search()
+    same(M.input.default_item, 3)
+    same(M.input.items[2], "Sign  00:02  Shop")
+    M.search()
+    same(M.input, nil)
+end)
+
+test("player: seeks to the line, and on when it lands a frame early", function()
+    local M = start({ [SKIN] = {}, ["sub-delay"] = 0.25 })
+    M.search()
+    M.jump("2.000")
+    same(M.command[1], "seek")
+    same(M.command[2], 2.25)
+    same(M.command[3], "absolute+exact")
+    M.props["time-pos"] = 2.248
+    M.events["playback-restart"]()
+    assert(M.command[2] > 2.25 and M.command[2] < 2.254)
+end)
+
+test("player: reads a file once", function()
+    local M = start({ [SKIN] = {} })
+    M.search()
+    M.search()
+    same(M.reads, 1)
+    M.events["start-file"]()
+    M.search()
+    same(M.reads, 2)
+end)
+
+local function loaded() return { ["time-pos"] = 6.5, ["sub-lines"] = { event(6, 7, "Again") } } end
+
+test("player: opens at once with what mpv has, the rest comes later", function()
+    local props = loaded()
+    props[SKIN] = {}
+    local M = start(props)
+    M.slow = true
+    M.search()
+    same(M.command[3], "open-menu")
+    same(#M.command[4].items, 1)
+    M.wait()
+    same(M.command[3], "update-menu")
+    same(#M.command[4].items, 4)
+    same(M.command[4].items[3].active, true)
+end)
+
+test("player: reads ahead once the video plays", function()
+    local M = start(loaded())
+    M.events["playback-restart"]()
+    same(M.reads, 1)
+    same(M.input, nil)
+    M.search()
+    same(#M.input.items, 4)
+    M.events["playback-restart"]()
+    same(M.reads, 1)
+end)
+
+test("player: opens when there is something to show", function()
+    local M = start({ [SKIN] = {} })
+    M.slow = true
+    M.events["playback-restart"]()
+    M.search()
+    same(M.command, nil)
+    M.wait()
+    same(M.command[3], "open-menu")
+    same(#M.command[4].items, 4)
+end)
+
+test("player: the list of mpv keeps what was typed when the rest comes", function()
+    local M = start(loaded())
+    M.slow = true
+    M.search()
+    same(#M.input.items, 1)
+    M.typed, M.cursor = "aga", 4
+    M.wait()
+    same(#M.input.items, 4)
+    same(M.input.default_text, "aga")
+    same(M.input.cursor_position, 4)
+    M.input.submit(1)
+    same(M.command[2], 1)
+end)
+
+test("player: a closed list stays closed when the rest comes", function()
+    local M = start(loaded())
+    M.slow = true
+    M.search()
+    M.search()
+    M.wait()
+    same(M.input, nil)
+    M.search()
+    same(#M.input.items, 4)
+    same(M.reads, 1)
+end)
+
+test("player: stops reading when another file starts", function()
+    local M = start(loaded())
+    M.slow = true
+    M.search()
+    M.events["start-file"]()
+    M.wait()
+    same(M.input, nil)
+    M.slow = false
+    M.search()
+    same(M.reads, 2)
+end)
+
+test("player: what mpv has, when the file cannot be read", function()
+    local props = loaded()
+    props[SKIN] = {}
+    local M = start(props)
+    M.props.path = "https://example.com/video.mkv"
+    M.search()
+    same(M.command[4].items[1].title, "Again")
+    same(M.reads, 0)
+    M.props["sub-lines"][2] = event(8, 9, "New")
+    M.next_line()
+    same(M.command[3], "update-menu")
+    same(#M.command[4].items, 2)
+
+    M.events["start-file"]()
+    M.props.path = "sample.mkv"
+    M.props["current-tracks/sub"].metadata = { NUMBER_OF_FRAMES = "999" } -- lines are missing in the index
+    M.search()
+    same(M.reads, 1)
+    same(M.command[3], "open-menu")
+    same(#M.command[4].items, 2)
+    M.events["playback-restart"]()
+    same(M.reads, 1) -- once is enough
 end)
 
 print(("%d tests, %d failed"):format(count, failed))
