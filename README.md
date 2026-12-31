@@ -3,7 +3,7 @@
 Lists every subtitle line of the episode in [mpv](https://mpv.io). Type to find a quote, or
 pick a line you missed to hear it again.
 
-![The list of subtitle lines over an episode, with the last spoken line marked](https://github.com/AzuredBlue/mpv-subtitle-search/raw/media/screenshot.webp)
+![The list of subtitle lines over an episode, with the last spoken line marked](https://raw.githubusercontent.com/AzuredBlue/mpv-subtitle-search/media/screenshot.webp)
 
 ## Install
 
